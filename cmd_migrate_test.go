@@ -508,6 +508,31 @@ func TestDoMigrate_p4(t *testing.T) {
 			t.Errorf("client root should be updated, got %v:\n%s", last.args, last.stdin)
 		}
 	})
+
+	t.Run("sparse view", func(t *testing.T) {
+		src := filepath.Join(tmpdir, "sources", "sparse")
+		os.MkdirAll(filepath.Join(src, "src"), 0755)
+		if err := writeP4Config(src, &p4Config{port: "p4.example.com:1666", client: "sparse"}); err != nil {
+			t.Fatal(err)
+		}
+		srv.clients["sparse"] = p4TestSpec("sparse", src, true,
+			"//depot/proj/dev/src/... //sparse/src/...",
+			"-//depot/proj/dev/src/gen/... //sparse/src/gen/...",
+			"//depot/proj/dev/plugins/a/... //sparse/plugins/a/...")
+		if err := newApp().Run(context.Background(), []string{"ghq", "migrate", "-y", src}); err != nil {
+			t.Fatal(err)
+		}
+		dest := filepath.Join(tmpdir, "p4.example.com", "depot", "proj", "dev")
+		for _, name := range []string{p4ConfigName, "src"} {
+			if _, err := os.Stat(filepath.Join(dest, name)); err != nil {
+				t.Fatalf("the workspace root should move to %s: %v", dest, err)
+			}
+		}
+		err := PerforceBackend.Update(&vcsGetOption{url: mustParseURL("p4://p4.example.com/depot/proj/dev"), dir: dest, silent: true})
+		if err != nil {
+			t.Errorf("get -u of the migrated workspace: %v", err)
+		}
+	})
 }
 
 func TestDoMigrate_p4Review1(t *testing.T) {

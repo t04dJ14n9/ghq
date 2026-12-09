@@ -1296,10 +1296,22 @@ func TestP4Spec(t *testing.T) {
 	}{
 		{[]string{"//depot/a/... //ws/..."}, "//depot/a"},
 		{[]string{`"-//depot/a/x" "//ws/x"`, `"//depot/b c/..." "//ws/..."`}, "//depot/b c"},
-		{[]string{"+//depot/o/... //ws/...", "//depot/c/... //ws/c/..."}, "//depot/c"},
+		{[]string{"+//depot/o/... //ws/...", "//depot/c/... //ws/c/..."}, "//depot"},
 		{[]string{"//depot/... //ws/..."}, "//depot"},
 		{[]string{"//... //ws/..."}, ""},
 		{nil, ""},
+		// sparse views: the root is the depot path above the mapped directories
+		{[]string{
+			"//depot/p/src/... //ws/src/...",
+			"-//depot/p/src/gen/... //ws/src/gen/...",
+			`"//depot/p/plugins/a b/..." "//ws/plugins/a b/..."`,
+		}, "//depot/p"},
+		{[]string{"//depot/p/src/... //ws/source/...", "//depot/p/doc/... //ws/doc/..."}, "//depot/p"},
+		{[]string{"//depot/p/src/... //ws/source/..."}, ""},
+		{[]string{"//depot/a/x/... //ws/x/...", "//depot/b/y/... //ws/y/..."}, ""},
+		// a mapping onto the root itself wins over directories mapped from elsewhere
+		{[]string{"//depot/b/lib/... //ws/lib/...", "//depot/a/... //ws/...", "//depot/c/... //ws/..."}, "//depot/a"},
+		{[]string{"//depot/... //ws/depot/..."}, ""},
 	} {
 		got, err := p4ViewDepotPath(tc.view)
 		if got != tc.expect || (err == nil) != (tc.expect != "") {

@@ -266,24 +266,57 @@ func p4View(depotPath, client string) []string {
 	}
 }
 
-// p4ViewDepotPath returns the depot path of the first inclusive mapping of
-// a client view, e.g. "//depot/proj" for `//depot/proj/... //client/...`.
-func p4ViewDepotPath(view []string) (string, error) {
-	for _, line := range view {
-		var lhs string
+// p4ViewMapping splits a client view line into its depot and client sides.
+func p4ViewMapping(line string) (lhs, rhs string) {
+	for _, side := range []*string{&lhs, &rhs} {
+		line = strings.TrimLeft(line, " ")
 		if rest, ok := strings.CutPrefix(line, `"`); ok {
-			lhs, _, _ = strings.Cut(rest, `"`)
+			*side, line, _ = strings.Cut(rest, `"`)
 		} else {
-			lhs, _, _ = strings.Cut(line, " ")
-		}
-		if !strings.HasPrefix(lhs, "//") {
-			continue // exclusion (-), overlay (+) or ditto (&) mapping
-		}
-		if p, ok := strings.CutSuffix(lhs, "/..."); ok && len(p) > 2 {
-			return p, nil
+			*side, line, _ = strings.Cut(line, " ")
 		}
 	}
-	return "", fmt.Errorf("no depot path found in client view %q", view)
+	return lhs, rhs
+}
+
+// p4ViewDepotPath returns the depot path that a client view maps to the
+// workspace root, e.g. "//depot/proj" for `//depot/proj/... //client/...`,
+// and also for a sparse view such as `//depot/proj/src/... //client/src/...`.
+// The first mapping onto the root itself wins; otherwise mappings that rename
+// directories are skipped and the others must agree.
+func p4ViewDepotPath(view []string) (string, error) {
+	derived, conflict := "", ""
+	for _, line := range view {
+		lhs, rhs := p4ViewMapping(line)
+		if !strings.HasPrefix(lhs, "//") || !strings.HasPrefix(rhs, "//") {
+			continue // exclusion (-), overlay (+) or ditto (&) mapping
+		}
+		depotDir, ok := strings.CutSuffix(lhs, "/...")
+		clientDir, ok2 := strings.CutSuffix(rhs, "/...")
+		if !ok || !ok2 || len(depotDir) <= 2 {
+			continue
+		}
+		_, rel, _ := strings.Cut(clientDir[2:], "/")
+		if rel == "" {
+			return depotDir, nil
+		}
+		p, ok := strings.CutSuffix(depotDir, "/"+rel)
+		if !ok || len(p) <= 2 {
+			continue
+		}
+		if derived == "" {
+			derived = p
+		} else if p != derived && conflict == "" {
+			conflict = p
+		}
+	}
+	if conflict != "" {
+		return "", fmt.Errorf("client view maps both %q and %q to the workspace root", derived, conflict)
+	}
+	if derived == "" {
+		return "", fmt.Errorf("no depot path found in client view %q", view)
+	}
+	return derived, nil
 }
 
 var p4HostReg = regexp.MustCompile(`^[A-Za-z0-9_]([A-Za-z0-9_.-]*[A-Za-z0-9_])?$`)

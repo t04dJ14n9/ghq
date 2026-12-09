@@ -216,7 +216,9 @@ has the workspace as its root.
 
 `--branch`, `--bare` and `ghq create` are not supported for Perforce, and `--shallow`,
 `--partial` and `--no-recursive` have no effect. `ghq migrate` updates the root of the
-client to the new location. `ghq rm` removes only the local directory; run
+client to the new location; a client whose view maps only some directories, such as
+`//depot/proj/main/src/... //<client>/src/...`, is placed at the depot path of its root
+(`depot/proj/main`). `ghq rm` removes only the local directory; run
 `p4 client -d <client>` to delete the client on the server.
 
 == [[installing]]INSTALLATION
